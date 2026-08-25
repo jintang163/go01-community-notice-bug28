@@ -33,15 +33,19 @@ func (r *statusRecorder) Write(b []byte) (int, error) {
 type LogFunc func(format string, args ...any)
 
 // Logger 请求日志中间件。记录方法、路径、状态码、耗时、字节数。
+// 日志写入放在 defer 中：即便下游 panic（被外层 Recover 恢复）也能记录访问日志，
+// 确保已恢复的 panic 请求仍留下包含最终状态码的完整访问日志。
 func Logger(logf LogFunc) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			rec := newStatusRecorder(w)
+			defer func() {
+				if logf != nil {
+					logf("%s %s %d %dB %s", r.Method, r.URL.RequestURI(), rec.status, rec.bytes, time.Since(start))
+				}
+			}()
 			next.ServeHTTP(rec, r)
-			if logf != nil {
-				logf("%s %s %d %dB %s", r.Method, r.URL.RequestURI(), rec.status, rec.bytes, time.Since(start))
-			}
 		})
 	}
 }

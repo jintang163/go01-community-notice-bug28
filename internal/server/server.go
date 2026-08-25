@@ -22,11 +22,13 @@ type Server struct {
 
 // New 用给定处理器与配置创建服务器。
 func New(cfg config.Config, handler http.Handler) *Server {
-	// 全局中间件：Recover -> CORS -> Logger -> 业务路由。
+	// 全局中间件（由外到内）：Logger -> Recover -> CORS -> 业务路由。
+	// Logger 必须在 Recover 外层：panic 被 Recover 恢复后写入的 500 会落到
+	// Logger 的 statusRecorder，从而在访问日志中留下最终 500 状态码。
 	wrapped := middleware.Chain(
+		middleware.Logger(log.Printf),
 		middleware.Recover(),
 		middleware.CORS(cfg.CORSOrigins),
-		middleware.Logger(log.Printf),
 	)(handler)
 
 	return &Server{
